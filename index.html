@@ -140,7 +140,7 @@
     position: absolute; inset: 0;
     width: 100%; height: 100%;
     object-fit: cover;
-    object-position: var(--focus, center top);
+    object-position: var(--focus, left top);
   }
   .media video { opacity: 0; transition: opacity .3s; }
   .tile.playing .media video { opacity: 1; }
@@ -304,7 +304,7 @@
    Optional on any box:
      color:   shown if there's no screenshot
      focus:   which part of the picture to keep when it's cropped to fit,
-              e.g. "top", "center", "left top" (default "center top")
+              e.g. "top", "center", "left top" (default "left top")
    ===================================================================== */
 const ITEMS = [
   {
@@ -329,7 +329,6 @@ const ITEMS = [
     name: "AudioPlot",
     desc: "Design studio and stage plots & explore signal flow with microphones, instruments, & other audio equipment.",
     topics: ["Live Sound", "Sound Recording"],
-    focus: "20% top",
     color: "#4A90D9"
   },
   {
