@@ -142,6 +142,7 @@
     object-fit: cover;
     object-position: var(--focus, left top);
   }
+  .media.stretch > img, .media.stretch > video { object-fit: fill; }   /* near-fit pictures stretch a little instead of being cropped */
   .media video { opacity: 0; transition: opacity .3s; }
   .tile.playing .media video { opacity: 1; }
   .placeholder {   /* shown until a screenshot is added */
@@ -405,6 +406,18 @@ function el(tag, cls, text) {
   return n;
 }
 
+// If a picture is only a little off the box's shape, stretch it to fit rather than crop it.
+// Pictures further off than STRETCH_LIMIT (25%) are still cropped (see "focus").
+const STRETCH_LIMIT = 1.25;
+const allMedia = [];
+function fitMedia(media) {
+  if (!media._ratio || !media.clientHeight) return;
+  const box = media.clientWidth / media.clientHeight;
+  const off = Math.max(media._ratio / box, box / media._ratio);
+  media.classList.toggle("stretch", off <= STRETCH_LIMIT);
+}
+addEventListener("resize", () => allMedia.forEach(fitMedia));
+
 ITEMS.forEach((item, i) => {
   const isLink = item.type === "link";
   const tile = el("li", "tile");
@@ -421,6 +434,7 @@ ITEMS.forEach((item, i) => {
   link.setAttribute("aria-describedby", "desc-" + i);
 
   const media = el("div", "media");
+  allMedia.push(media);
   media.append(el("div", "placeholder"));
   if (item.image) {
     const img = new Image();
@@ -428,6 +442,7 @@ ITEMS.forEach((item, i) => {
     img.loading = "lazy";
     img.decoding = "async";
     img.onerror = () => img.remove();
+    img.onload = () => { media._ratio = img.naturalWidth / img.naturalHeight; fitMedia(media); };
     img.src = item.image;
     media.append(img);
   }
