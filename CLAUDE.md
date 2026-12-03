@@ -1,0 +1,23 @@
+# mrcomiskey.com homepage
+
+Single static page (`index.html`, vanilla HTML/CSS/JS). Deployed by Vercel from `main`; pushing to main goes live. No backend and no student data, ever.
+
+## Adding or editing an app box
+- Everything is in the `ITEMS` array in `index.html`. App entry: `{name, desc, topics, color}`.
+- Link, screenshot, video, and logo are derived from `name`: `https://<name>.mrcomiskey.com`, `media/<Name>.jpg`, `media/<Name>.mp4`, `media/<Name>-logo.png` (case-exact). Override any with `url`, `image`, `video`, `logo` (e.g. Project Launcher uses the Launcher files and URL).
+- Link boxes: `type: "link"` with `title, url, desc, topics, source, image`.
+- Topics (filter order): Mixing, Music Production, Live Sound, Sound Recording, Music Listening.
+- Order of boxes = order in `ITEMS`.
+- `focus` sets which part of a cropped picture to keep (default `"left top"`). Pictures within 25% of the box shape (`STRETCH_LIMIT`) are stretched instead of cropped.
+- A missing logo, screenshot, or video is skipped silently.
+
+## Look and behavior
+- Dark "mixing desk" theme; Outfit for text and header, Permanent Marker for tape titles. Every font used must be in the Google Fonts `<link>`.
+- Desktop: hover previews, click launches. Touch: first tap previews and shows Launch. Escape closes.
+- Logos are centered, full color, with a raised badge look, and fade out when a box is active.
+- Keep it light for Chromebooks (screenshots ~1200px wide max).
+
+## Open items
+- AudioQuest has no logo yet (its repo has no icon): add `media/AudioQuest-logo.png`.
+- AudioQuest has a "Student Full Name" field, which conflicts with the no-student-data rule; flagged, not yet addressed.
+- Commit messages end with the Co-Authored-By and Claude-Session lines.
