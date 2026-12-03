@@ -19,5 +19,6 @@ Single static page (`index.html`, vanilla HTML/CSS/JS). Deployed by Vercel from 
 
 ## Open items
 - AudioQuest has no logo yet (its repo has no icon): add `media/AudioQuest-logo.png`.
-- AudioQuest has a "Student Full Name" field, which conflicts with the no-student-data rule; flagged, not yet addressed.
+- Follow up on the AudioQuest logo (user wants to come back to this).
+- Resolved: AudioQuest's "Student Full Name" field is now "Student Name" (name field is fine data-wise per the user).
 - Commit messages end with the Co-Authored-By and Claude-Session lines.
