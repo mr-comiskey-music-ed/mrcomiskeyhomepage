@@ -60,6 +60,7 @@
     max-width: 60ch;
     font-size: clamp(1rem, 1.6vw, 1.25rem);
     color: var(--silk-dim);
+    text-wrap: balance;
   }
 
   /* Filters */
@@ -113,9 +114,15 @@
   }
   @media (orientation: portrait) and (max-width: 600px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .tile { aspect-ratio: 3 / 4; }
+    .tile { aspect-ratio: 1 / 1; }   /* squarer than 3:4, so screenshots lose less to cropping */
+    .filter-row { flex-wrap: wrap; overflow-x: visible; }   /* every topic visible, none cut off */
   }
   .tile[hidden] { display: none; }
+  /* A short last row stretches its boxes to fill the width, so no empty slots show.
+     Set by the script (layoutRows); rows then have a fixed 4:3 height. */
+  .grid.fill { container-type: inline-size; grid-auto-rows: calc((100cqw - 9px) / 4 * .75); }
+  .grid.fill .tile { aspect-ratio: auto; }
+  .tile.wide { grid-column: span 2; }
   .tile.active {
     z-index: 2;
     transform: scale(1.045);
@@ -145,6 +152,13 @@
   .media.stretch > img, .media.stretch > video { object-fit: fill; }   /* near-fit pictures stretch a little instead of being cropped */
   .media video { opacity: 0; transition: opacity .3s; }
   .tile.playing .media video { opacity: 1; }
+  /* Loading cue: a small amber bar pulses along the bottom while the clip starts */
+  .tile.loading .tile-link::after {
+    content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
+    background: var(--led); transform-origin: left; animation: loadbar 1.1s ease-in-out infinite;
+    z-index: 1;
+  }
+  @keyframes loadbar { 0% { transform: scaleX(0); opacity: 1; } 80% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
   .placeholder {   /* shown until a screenshot is added */
     background:
       repeating-linear-gradient(90deg, rgba(0, 0, 0, .16) 0 2px, transparent 2px 18px),
@@ -207,7 +221,7 @@
 
   .source {
     position: absolute;
-    top: 3.6rem; left: 50%; transform: translateX(-50%);
+    bottom: .6rem; left: .6rem;
     padding: .15rem .5rem;
     font-size: .75rem;
     font-weight: 600;
@@ -520,14 +534,16 @@ function activate(tile, byTouch) {
   const v = tile.querySelector("video");
   if (v && !reduceMotion.matches) {
     if (!v.getAttribute("src")) v.src = v.dataset.src;   // load the clip only when needed
+    tile.classList.add("loading");
     v.play().then(() => {
+      tile.classList.remove("loading");
       if (tile.classList.contains("active")) tile.classList.add("playing");
-    }).catch(() => {});
+    }).catch(() => tile.classList.remove("loading"));
   }
 }
 
 function deactivate(tile) {
-  tile.classList.remove("active", "by-touch", "playing");
+  tile.classList.remove("active", "by-touch", "playing", "loading");
   const v = tile.querySelector("video");
   if (v) { v.pause(); try { v.currentTime = 0; } catch (err) {} }
   if (activeTile === tile) activeTile = null;
@@ -564,9 +580,23 @@ function applyFilters() {
     if (ok) shown++;
   });
   empty.hidden = shown > 0;
+  layoutRows();
 }
 
+// On the 4-across layout, stretch the last row's boxes so the row is full.
+function layoutRows() {
+  const four = getComputedStyle(grid).gridTemplateColumns.split(" ").length === 4;
+  tiles.forEach(t => t.classList.remove("wide", "wider"));
+  grid.classList.toggle("fill", four);
+  if (!four) return;
+  const vis = tiles.filter(t => !t.hidden), rest = vis.length % 4;
+  if (rest === 2) vis.slice(-2).forEach(t => t.classList.add("wide"));
+  else if (rest === 3) vis[vis.length - 1].classList.add("wide");
+}
+addEventListener("resize", layoutRows);
+
 buildRow("topic-filter", "topic", usedTopics);
+layoutRows();
 
 /* Fit the title on one line at any screen width */
 const title = document.querySelector("h1");
