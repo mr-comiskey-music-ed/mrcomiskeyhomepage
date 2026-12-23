@@ -12,7 +12,9 @@ Single static page (`index.html`, vanilla HTML/CSS/JS). Deployed by Vercel from 
 - A missing logo, screenshot, or video is skipped silently.
 
 ## Look and behavior
-- Dark "mixing desk" theme; Outfit for text and header, Permanent Marker for tape titles. Every font used must be in the Google Fonts `<link>`.
+- Dark "mixing desk" theme; Outfit for text, Permanent Marker for the header title and tape titles.
+- Header: title on a strip of board tape over a muted LED meter wall (canvas `#leds`, colors in the `LED` constant). The LEDs jump on load, app preview, or topic pick, then stop. The user wants the muted colors, not bright ones. Topic tags should not be emphasized.
+- Every font used must be in the Google Fonts `<link>`.
 - Desktop: hover previews, click launches. Touch: first tap previews and shows Launch. Escape closes.
 - Logos are centered, full color, with a raised badge look, and fade out when a box is active.
 - Keep it light for Chromebooks (screenshots ~1200px wide max).

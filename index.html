@@ -15,7 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300..800&family=Permanent+Marker&display=swap" rel="stylesheet">
 <style>
   :root {
-    --header-font: Outfit;  /* font for the big title; change it here */
+    --header-font: "Permanent Marker";  /* font for the big title; change it here */
     --faceplate: #3A3F45;   /* page background: console faceplate grey */
     --panel: #2C3035;       /* behind tiles and buttons */
     --silk: #E4E7EA;        /* main text: silkscreen white */
@@ -26,7 +26,7 @@
     --edge: clamp(1rem, 4vw, 3rem);
   }
   * { box-sizing: border-box; }
-  html { background: var(--faceplate); color: var(--silk); }
+  html { background: var(--faceplate); color: var(--silk); overflow-x: clip; }
   body {
     margin: 0;
     font-family: Outfit, system-ui, sans-serif;  /* font for everything else */
@@ -36,18 +36,28 @@
   }
   :focus-visible { outline: 2px solid var(--led); outline-offset: 2px; }
 
-  /* Banner */
-  header { padding: clamp(1.5rem, 5vw, 3.5rem) var(--edge) 1.25rem; }
+  /* Banner: a wall of LED meters behind the title, tagline, and topic buttons */
+  .deck { position: relative; isolation: isolate; background: #1B1E22; box-shadow: inset 0 -1px 0 #0E1012; }
+  #leds { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+  header { padding: clamp(1.5rem, 5vw, 3.5rem) var(--edge) 1.1rem; }
   h1 {
     margin: 0;
-    font-family: var(--header-font), system-ui, sans-serif;
-    font-weight: 500;
+    font-family: var(--header-font), "Marker Felt", cursive;
+    font-weight: 400;
+    color: var(--ink);
+    filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .45));
     /* Always one line: starts near the right size, then the script at the
        bottom fine-tunes it to fill the width exactly (never above 5rem) */
     font-size: min(5rem, calc((100vw - 2 * var(--edge)) / 16.5));
     white-space: nowrap;
-    line-height: 1;
-    letter-spacing: -.01em;
+    line-height: 1.1;
+  }
+  h1 span {                   /* the strip of board tape */
+    display: inline-block;
+    padding: .16em .5em .1em;
+    background: linear-gradient(180deg, #F4ECD8, #E4D9BC);
+    transform: rotate(-.7deg);
+    clip-path: polygon(0 5%, 1% 0, 40% 3%, 99% 0, 100% 9%, 99.3% 34%, 100% 60%, 99% 86%, 100% 100%, 55% 97%, 1% 100%, 0 92%, .7% 64%, 0 38%, .9% 18%);
   }
   .school {
     margin: .9rem 0 0;
@@ -59,12 +69,12 @@
     margin: .15rem 0 0;
     max-width: 60ch;
     font-size: clamp(1rem, 1.6vw, 1.25rem);
-    color: var(--silk-dim);
+    color: #C6CCD2;
     text-wrap: balance;
   }
 
   /* Filters */
-  .filters { padding: 0 0 1rem; }
+  .filters { padding: 0 0 1.15rem; }
   .filter-row {
     display: flex;
     gap: .3rem;
@@ -115,6 +125,8 @@
   @media (orientation: portrait) and (max-width: 600px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tile { aspect-ratio: 1 / 1; }   /* squarer than 3:4, so screenshots lose less to cropping */
+    header { padding-top: 2rem; }
+    .filters { padding-bottom: 3.2rem; }   /* room for the LED strip under the buttons */
     .filter-row { flex-wrap: wrap; overflow-x: visible; }   /* every topic visible, none cut off */
   }
   .tile[hidden] { display: none; }
@@ -279,8 +291,10 @@
 </head>
 <body>
 
+<div class="deck">
+<canvas id="leds" aria-hidden="true"></canvas>
 <header>
-  <h1>Mr. Comiskey's Music Ed Web Apps</h1>
+  <h1><span>Mr. Comiskey's Music Ed Web Apps</span></h1>
   <p class="school">Lane Tech High School, Chicago, IL</p>
   <p class="tagline">Tools for building creative, technical, &amp; musical skills.</p>
 </header>
@@ -288,6 +302,7 @@
 <nav class="filters" aria-label="Filter by topic">
   <div class="filter-row" id="topic-filter"></div>
 </nav>
+</div>
 
 <main>
   <ul class="grid" id="grid"></ul>
@@ -532,6 +547,7 @@ function activate(tile, byTouch) {
   if (activeTile && activeTile !== tile) deactivate(activeTile);
   activeTile = tile;
   tile.classList.add("active");
+  kickLeds();
   tile.classList.toggle("by-touch", byTouch);
   const v = tile.querySelector("video");
   if (v && !reduceMotion.matches) {
@@ -567,6 +583,7 @@ function buildRow(rowId, key, values) {
       state[key] = v;
       buttons.forEach(x => x.setAttribute("aria-pressed", x === b));
       applyFilters();
+      kickLeds();
     });
     row.append(b);
     return b;
@@ -611,6 +628,57 @@ function fitTitle() {
 fitTitle();
 addEventListener("resize", fitTitle);
 if (document.fonts) document.fonts.ready.then(fitTitle);
+
+/* LED meter wall: jumps on load, app preview, or topic pick, then settles.
+   Nothing runs while it is at rest, and it stays still for reduced motion. */
+const LED = { off: "#22262B", green: "#3B7350", amber: "#946A2C", red: "#93423B" };
+const leds = document.getElementById("leds"), deck = leds.parentElement, pen = leds.getContext("2d");
+const tagText = document.createRange(), levels = [];
+tagText.selectNodeContents(document.querySelector(".tagline"));
+let ledEnergy = 0, ledTime = 0, ledLast = 0, ledFrame = 0, wall = null;
+
+function sizeLeds() {
+  const d = Math.min(devicePixelRatio || 1, 2), W = deck.clientWidth, H = deck.clientHeight, phone = W < 760;
+  leds.width = W * d; leds.height = H * d;
+  pen.setTransform(d, 0, 0, d, 0, 0);
+  const cw = phone ? 13 : 20, rh = phone ? 6 : 8, tag = tagText.getBoundingClientRect();
+  wall = { W, H, phone, cw, rh, cols: Math.ceil(W / cw), rows: Math.floor(H / rh),
+    tagRight: tag.right + 10, tagRows: Math.floor((deck.getBoundingClientRect().bottom - tag.bottom - 2) / rh) };
+  drawLeds();
+}
+function drawLeds() {
+  const { W, H, phone, cw, rh, cols, rows, tagRight, tagRows } = wall, e = ledEnergy;
+  pen.clearRect(0, 0, W, H);
+  for (let i = 0; i < cols; i++) {
+    const x = i / cols, shape = phone ? .1 + .13 * x : .1 + .72 * Math.pow(x, 1.7);   // taller to the right
+    const bounce = .5 + .5 * Math.sin(ledTime * (3 + i % 5) + i * 1.7) * Math.sin(ledTime * 2.3 + i * .6);
+    const goal = shape * (.62 + .22 * Math.sin(i * 1.3) + .16 * Math.sin(i * .47)) + e * bounce * (phone ? .12 : .1 + .25 * x);
+    levels[i] = e ? Math.max(goal, (levels[i] || 0) - .035) : goal;
+    const lit = Math.min(Math.round(levels[i] * rows), i * cw < tagRight ? tagRows : rows);   // never behind the tagline
+    for (let r = 0; r < rows; r++) {
+      const f = r / rows;
+      pen.fillStyle = r >= lit ? LED.off : f > .62 ? LED.red : f > .42 ? LED.amber : LED.green;
+      pen.fillRect(i * cw + 2, H - (r + 1) * rh, cw - 4, rh - 2.5);
+    }
+  }
+}
+function kickLeds() {
+  if (reduceMotion.matches || !wall) return;
+  ledEnergy = 1;
+  if (!ledFrame) ledFrame = requestAnimationFrame(stepLeds);
+}
+function stepLeds(now) {
+  if (now - ledLast > 40) {   // about 25 frames a second is plenty
+    ledLast = now; ledTime += .04;
+    ledEnergy = ledEnergy > .02 ? ledEnergy * .978 : 0;
+    drawLeds();
+  }
+  ledFrame = ledEnergy ? requestAnimationFrame(stepLeds) : 0;
+}
+sizeLeds();
+kickLeds();
+addEventListener("resize", sizeLeds);
+if (document.fonts) document.fonts.ready.then(sizeLeds);
 </script>
 </body>
 </html>
