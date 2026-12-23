@@ -22,7 +22,6 @@ Single static page (`index.html`, vanilla HTML/CSS/JS). Deployed by Vercel from 
 - Keep it light for Chromebooks (screenshots ~1200px wide max).
 
 ## Open items
-- Ideas offered, not decided: an always-visible one-line description on each box; hosting the two fonts in the repo instead of Google Fonts; LEDs that move differently for each app.
 - The `header-ideas` branch holds the rejected header versions and can be deleted.
 - AudioQuest has no logo yet (its repo has no icon): add `media/AudioQuest-logo.png`. The user wants to come back to this.
 - Resolved: AudioQuest's "Student Full Name" field is now "Student Name" (name field is fine data-wise per the user).
