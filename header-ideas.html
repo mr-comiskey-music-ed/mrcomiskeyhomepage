@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mr. Comiskey's Music Ed Web Apps</title>
+<meta name="description" content="Music technology apps for Mr. Comiskey's sound engineering, music production, and songwriting classes.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- FONTS: every font used below must also be listed in this line, or the browser can't load it -->
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300..800&family=Permanent+Marker&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --header-font: Outfit;  /* font for the big title; change it here */
+    --faceplate: #3A3F45;   /* page background: console faceplate grey */
+    --panel: #2C3035;       /* behind tiles and buttons */
+    --silk: #E4E7EA;        /* main text: silkscreen white */
+    --silk-dim: #A7AEB6;    /* secondary text */
+    --led: #FFB23E;         /* amber LED: selection, focus, glow */
+    --tape: #EDE4CC;        /* board tape */
+    --ink: #1F1D1A;         /* marker on tape */
+    --edge: clamp(1rem, 4vw, 3rem);
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--faceplate); color: var(--silk); }
+  body {
+    margin: 0;
+    font-family: Outfit, system-ui, sans-serif;  /* font for everything else */
+    line-height: 1.5;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--led); outline-offset: 2px; }
+
+  /* Banner */
+  header { padding: clamp(1.5rem, 5vw, 3.5rem) var(--edge) 1.25rem; }
+  h1 {
+    margin: 0;
+    font-family: var(--header-font), system-ui, sans-serif;
+    font-weight: 500;
+    /* Always one line: starts near the right size, then the script at the
+       bottom fine-tunes it to fill the width exactly (never above 5rem) */
+    font-size: min(5rem, calc((100vw - 2 * var(--edge)) / 16.5));
+    white-space: nowrap;
+    line-height: 1;
+    letter-spacing: -.01em;
+  }
+  .school {
+    margin: .9rem 0 0;
+    font-size: clamp(.95rem, 1.4vw, 1.1rem);
+    font-weight: 600;
+    color: var(--silk);
+  }
+  .tagline {
+    margin: .15rem 0 0;
+    max-width: 60ch;
+    font-size: clamp(1rem, 1.6vw, 1.25rem);
+    color: var(--silk-dim);
+    text-wrap: balance;
+  }
+
+  /* Filters */
+  .filters { padding: 0 0 1rem; }
+  .filter-row {
+    display: flex;
+    gap: .3rem;
+    padding: 0 var(--edge);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .filter-row::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .2rem .6rem .2rem .45rem;
+    font: inherit;
+    font-size: .8rem;
+    white-space: nowrap;
+    color: var(--silk);
+    background: var(--panel);
+    border: 1px solid #4C525A;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .chip:hover { border-color: #737A83; }
+  .chip::before {             /* the little LED on each console button */
+    content: "";
+    width: .42rem; height: .42rem;
+    border-radius: 50%;
+    background: #1E2125;
+    box-shadow: inset 0 0 0 1px #565C64;
+  }
+  .chip[aria-pressed="true"]::before { background: var(--led); box-shadow: 0 0 6px var(--led); }
+
+  /* Tile grid: 4 across, 2 across on phones held upright */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+    margin: 0; padding: 0;
+    list-style: none;
+  }
+  .tile {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    background: var(--panel);
+    transition: transform .35s cubic-bezier(.2, .7, .2, 1), box-shadow .35s;
+  }
+  @media (orientation: portrait) and (max-width: 600px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tile { aspect-ratio: 1 / 1; }   /* squarer than 3:4, so screenshots lose less to cropping */
+    .filter-row { flex-wrap: wrap; overflow-x: visible; }   /* every topic visible, none cut off */
+  }
+  .tile[hidden] { display: none; }
+  /* A short last row stretches its boxes to fill the width, so no empty slots show.
+     Set by the script (layoutRows); rows then have a fixed 4:3 height. */
+  .grid.fill { container-type: inline-size; grid-auto-rows: calc((100cqw - 9px) / 4 * .75); }
+  .grid.fill .tile { aspect-ratio: auto; }
+  .tile.wide { grid-column: span 2; }
+  .tile.active {
+    z-index: 2;
+    transform: scale(1.045);
+    box-shadow:
+      0 0 0 2px var(--led),
+      0 18px 50px -10px rgba(0, 0, 0, .6),
+      0 0 44px -6px color-mix(in srgb, var(--led) 55%, transparent);
+  }
+
+  .tile-link {
+    position: absolute; inset: 0;
+    display: block;
+    overflow: hidden;
+    color: inherit;
+    text-decoration: none;
+  }
+  .tile-link:focus-visible { outline-offset: -3px; }
+
+  .media { position: absolute; inset: 0; filter: saturate(.12) brightness(.6); transition: filter .35s; }
+  .tile.active .media { filter: none; }
+  .media > * {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    object-position: var(--focus, left top);
+  }
+  .media.stretch > img, .media.stretch > video { object-fit: fill; }   /* near-fit pictures stretch a little instead of being cropped */
+  .media video { opacity: 0; transition: opacity .3s; }
+  .tile.playing .media video { opacity: 1; }
+  /* Loading cue: a small amber bar pulses along the bottom while the clip starts */
+  .tile.loading .tile-link::after {
+    content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%;
+    background: var(--led); transform-origin: left; animation: loadbar 1.1s ease-in-out infinite;
+    z-index: 1;
+  }
+  @keyframes loadbar { 0% { transform: scaleX(0); opacity: 1; } 80% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+  .placeholder {   /* shown until a screenshot is added */
+    background:
+      repeating-linear-gradient(90deg, rgba(0, 0, 0, .16) 0 2px, transparent 2px 18px),
+      radial-gradient(120% 90% at 20% 10%,
+        color-mix(in srgb, var(--c) 80%, white) 0%,
+        var(--c) 45%,
+        color-mix(in srgb, var(--c) 40%, black) 100%);
+  }
+
+  /* App logo: full color, centered, fades out when the box is previewed.
+     The badge gives it a raised look (rim light, bevel, drop shadow) so it
+     stands out from any screenshot, light or dark. */
+  .logo {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding-bottom: 1.5rem;   /* clear space for the title tape at the bottom */
+    container-type: size;
+    pointer-events: none;
+    transition: opacity .7s ease;
+  }
+  .badge {
+    position: relative;
+    display: block;
+    width: min(39cqw, 39cqh); aspect-ratio: 1;
+    border-radius: 22.5%;
+    box-shadow:
+      0 0 0 1.5px rgba(255, 255, 255, .7),      /* light rim */
+      0 0 0 3px rgba(0, 0, 0, .35),             /* dark keyline outside the rim */
+      0 10px 22px rgba(0, 0, 0, .6),            /* drop shadow */
+      0 0 28px rgba(255, 255, 255, .18);        /* soft halo */
+  }
+  .badge img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
+  .badge::after {   /* bevel: glossy top highlight + darker bottom edge */
+    content: "";
+    position: absolute; inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .32) 0%, rgba(255, 255, 255, 0) 38%, rgba(0, 0, 0, 0) 70%, rgba(0, 0, 0, .28) 100%);
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 255, 255, .65),
+      inset 0 -2px 3px rgba(0, 0, 0, .4),
+      inset 1px 0 0 rgba(255, 255, 255, .25),
+      inset -1px 0 0 rgba(0, 0, 0, .2);
+  }
+  .tile.active .logo { opacity: 0; }
+
+  /* Board tape title */
+  .tape {
+    position: absolute;
+    bottom: .8rem; left: 50%;
+    max-width: calc(100% - 1.2rem);
+    white-space: nowrap;
+    padding: .3em .7em .22em;
+    font-family: "Permanent Marker", "Marker Felt", cursive;
+    font-size: clamp(1rem, 1.9vw, 1.65rem);
+    line-height: 1.1;
+    color: var(--ink);
+    background: linear-gradient(180deg, #F2EAD5, #E4D9BC);
+    transform: translateX(-50%) rotate(var(--tilt));
+    clip-path: polygon(0 6%, 4% 0, 50% 3%, 96% 0, 100% 8%, 98% 35%, 100% 62%, 97% 88%, 100% 100%, 55% 97%, 3% 100%, 0 92%, 2% 64%, 0 38%, 3% 18%);
+  }
+  .tile.active .tape { bottom: auto; top: .8rem; }   /* hop to the top so the description has the bottom */
+
+  .source {
+    position: absolute;
+    top: .6rem; left: .6rem;
+    padding: .15rem .5rem;
+    font-size: .75rem;
+    font-weight: 600;
+    color: var(--silk);
+    background: rgba(28, 31, 35, .82);
+    border-radius: 3px;
+  }
+
+  /* Description that appears on hover/tap */
+  .info {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    padding: 2.5rem .9rem .9rem;
+    background: linear-gradient(to top, rgba(22, 24, 28, .94) 55%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity .3s, transform .3s;
+  }
+  .tile.active .info { opacity: 1; transform: none; }
+  .info p {
+    margin: 0;
+    font-size: clamp(.82rem, 1.15vw, 1rem);
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .launch {
+    display: none;
+    margin-top: .7rem;
+    padding: .55rem 1.1rem;
+    font-weight: 700;
+    color: #241700;
+    background: var(--led);
+    border-radius: 4px;
+    text-decoration: none;
+    pointer-events: auto;
+  }
+  .tile.by-touch .launch { display: inline-block; }
+
+  .empty { margin: 0; padding: 2rem var(--edge); color: var(--silk-dim); }
+
+  footer { padding: 2.5rem var(--edge) 3rem; color: var(--silk-dim); }
+  footer a { color: var(--silk); text-decoration-color: var(--led); text-underline-offset: 3px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tile, .media, .info, .media video, .logo { transition: none; }
+    .tile.active { transform: none; }
+  }
+</style>
+<meta name="robots" content="noindex">
+
+<style>
+/* ===== Header ideas (preview page only) ===== */
+.deck { position: relative; isolation: isolate; }
+.deck header { padding-bottom: 1.1rem; }
+.deck .art { display: none; position: absolute; pointer-events: none; }
+.deck .filters { position: relative; padding-bottom: 1.15rem; }
+/* brushed metal + bolted panel, shared by 1 and 4 */
+[data-head="1"] .deck, [data-head="4"] .deck, [data-head="2"] .deck {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1600' height='300' preserveAspectRatio='none'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .22 0 0 0 -.06'/%3E%3C/filter%3E%3Crect width='1600' height='300' filter='url(%23b)'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, #4B5159 0%, #353A40 55%, #2A2E33 100%);
+  background-size: 100% 100%;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 #15171A, 0 6px 14px rgba(0,0,0,.45);
+  z-index: 3;
+}
+.screw { display: none; position: absolute; width: 15px; height: 15px; border-radius: 50%;
+  background: linear-gradient(var(--a), transparent 43%, #17191C 43% 57%, transparent 57%), linear-gradient(160deg, #C3C8CE, #6C737B);
+  box-shadow: 0 1px 2px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.5); }
+[data-head="1"] .screw, [data-head="4"] .screw, [data-head="2"] .screw { display: block; }
+.screw:nth-of-type(1){top:10px;left:10px;--a:35deg}.screw:nth-of-type(2){top:10px;right:10px;--a:110deg}
+.screw:nth-of-type(3){bottom:10px;left:10px;--a:80deg}.screw:nth-of-type(4){bottom:10px;right:10px;--a:10deg}
+[data-head="2"] h1, [data-head="4"] h1 { color: #F3F5F7; text-shadow: 0 -1px 0 rgba(0,0,0,.7), 0 1px 0 rgba(255,255,255,.12); }
+[data-head="1"] .tagline, [data-head="2"] .tagline, [data-head="4"] .tagline { color: #C6CCD2; }
+
+/* 1. Console + board tape */
+[data-head="1"] h1 { font-family: "Permanent Marker", "Marker Felt", cursive; font-weight: 400; letter-spacing: 0; color: var(--ink); line-height: 1.1; }
+[data-head="1"] h1 span { display: inline-block; padding: .16em .5em .1em; transform: rotate(-.7deg);
+  background: linear-gradient(180deg, #F4ECD8, #E4D9BC);
+  clip-path: polygon(0 5%, 1% 0, 40% 3%, 99% 0, 100% 9%, 99.3% 34%, 100% 60%, 99% 86%, 100% 100%, 55% 97%, 1% 100%, 0 92%, .7% 64%, 0 38%, .9% 18%); }
+[data-head="1"] h1 { filter: drop-shadow(0 4px 5px rgba(0,0,0,.45)); }
+
+/* 2. Patch bay */
+[data-head="2"] .chip { padding-left: .35rem; }
+[data-head="2"] .chip::before { width: 1rem; height: 1rem; background: radial-gradient(circle, #0D0E10 0 32%, #A9B0B8 36% 58%, #5C636B 62% 100%); box-shadow: 0 1px 1px rgba(0,0,0,.6); }
+[data-head="2"] #cable { display: block; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: 5; }
+[data-head="2"] .bay { display: block; }
+.bay { right: var(--edge); bottom: 1.5rem; }
+
+/* 3. LED meter wall */
+[data-head="3"] .deck { background: #1B1E22; box-shadow: inset 0 -1px 0 #0E1012; }
+[data-head="3"] #leds { display: block; inset: 0; width: 100%; height: 100%; z-index: -1; }
+[data-head="3"] .tagline { color: #C6CCD2; }
+
+/* 4. VU meters */
+[data-head="4"] .vus { display: flex; gap: 14px; right: var(--edge); bottom: 1.35rem; }
+.vu { width: clamp(110px, 10.4vw, 150px); display: block; filter: drop-shadow(0 3px 5px rgba(0,0,0,.5)); }
+.vu .needle { transform-origin: 80px 92px; transform: rotate(var(--r, -38deg)); }
+
+@media (max-width: 760px) {
+  .bay { display: none !important; }
+  .vu { width: 104px; } .vu + .vu { display: none; }
+  [data-head="4"] .vus { right: var(--edge); bottom: auto; top: 5.3rem; }
+  .screw:nth-of-type(3), .screw:nth-of-type(4) { display: none !important; }
+  [data-head="2"] .chip[aria-pressed="true"]::before { background: radial-gradient(circle, var(--led) 0 40%, #17191C 44% 60%, #5C636B 64%); }
+  .deck header { padding-top: 2rem; }
+  [data-head="3"] .deck .filters { padding-bottom: 3.2rem; }
+}
+/* switcher */
+.pick { position: fixed; z-index: 50; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; padding: 5px; background: #111316; border: 1px solid #4C525A; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+.pick button { font: 600 .9rem Outfit, sans-serif; min-width: 48px; min-height: 44px; padding: 0 .7rem; color: var(--silk); background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.pick button[aria-pressed="true"] { background: var(--led); color: #1F1D1A; }
+</style>
+</head>
+<body>
+
+<div class="deck">
+<i class="screw"></i><i class="screw"></i><i class="screw"></i><i class="screw"></i><canvas class="art" id="leds" aria-hidden="true"></canvas><svg class="art bay" id="bay" width="560" height="84" viewBox="0 0 560 84" aria-hidden="true"><rect x=".5" y=".5" width="559" height="83" rx="5" fill="#1E2125" stroke="#0F1113"/><path d="M5 1.5H555" stroke="#fff" stroke-opacity=".12"/><circle cx="27" cy="25" r="10.5" fill="#6B727A"/><circle cx="27" cy="25" r="9" fill="#AEB5BC"/><circle cx="27" cy="25" r="5" fill="#0D0E10"/><circle cx="66" cy="25" r="10.5" fill="#6B727A"/><circle cx="66" cy="25" r="9" fill="#AEB5BC"/><circle cx="66" cy="25" r="5" fill="#0D0E10"/><circle cx="105" cy="25" r="10.5" fill="#6B727A"/><circle cx="105" cy="25" r="9" fill="#AEB5BC"/><circle cx="105" cy="25" r="5" fill="#0D0E10"/><circle cx="144" cy="25" r="10.5" fill="#6B727A"/><circle cx="144" cy="25" r="9" fill="#AEB5BC"/><circle cx="144" cy="25" r="5" fill="#0D0E10"/><circle cx="183" cy="25" r="10.5" fill="#6B727A"/><circle cx="183" cy="25" r="9" fill="#AEB5BC"/><circle cx="183" cy="25" r="5" fill="#0D0E10"/><circle cx="222" cy="25" r="10.5" fill="#6B727A"/><circle cx="222" cy="25" r="9" fill="#AEB5BC"/><circle cx="222" cy="25" r="5" fill="#0D0E10"/><circle cx="261" cy="25" r="10.5" fill="#6B727A"/><circle cx="261" cy="25" r="9" fill="#AEB5BC"/><circle cx="261" cy="25" r="5" fill="#0D0E10"/><circle cx="300" cy="25" r="10.5" fill="#6B727A"/><circle cx="300" cy="25" r="9" fill="#AEB5BC"/><circle cx="300" cy="25" r="5" fill="#0D0E10"/><circle cx="339" cy="25" r="10.5" fill="#6B727A"/><circle cx="339" cy="25" r="9" fill="#AEB5BC"/><circle cx="339" cy="25" r="5" fill="#0D0E10"/><circle cx="378" cy="25" r="10.5" fill="#6B727A"/><circle cx="378" cy="25" r="9" fill="#AEB5BC"/><circle cx="378" cy="25" r="5" fill="#0D0E10"/><circle cx="417" cy="25" r="10.5" fill="#6B727A"/><circle cx="417" cy="25" r="9" fill="#AEB5BC"/><circle cx="417" cy="25" r="5" fill="#0D0E10"/><circle cx="456" cy="25" r="10.5" fill="#6B727A"/><circle cx="456" cy="25" r="9" fill="#AEB5BC"/><circle cx="456" cy="25" r="5" fill="#0D0E10"/><circle cx="495" cy="25" r="10.5" fill="#6B727A"/><circle cx="495" cy="25" r="9" fill="#AEB5BC"/><circle cx="495" cy="25" r="5" fill="#0D0E10"/><circle cx="534" cy="25" r="10.5" fill="#6B727A"/><circle cx="534" cy="25" r="9" fill="#AEB5BC"/><circle cx="534" cy="25" r="5" fill="#0D0E10"/><circle cx="27" cy="60" r="10.5" fill="#6B727A"/><circle cx="27" cy="60" r="9" fill="#AEB5BC"/><circle cx="27" cy="60" r="5" fill="#0D0E10"/><circle cx="66" cy="60" r="10.5" fill="#6B727A"/><circle cx="66" cy="60" r="9" fill="#AEB5BC"/><circle cx="66" cy="60" r="5" fill="#0D0E10"/><circle cx="105" cy="60" r="10.5" fill="#6B727A"/><circle cx="105" cy="60" r="9" fill="#AEB5BC"/><circle cx="105" cy="60" r="5" fill="#0D0E10"/><circle cx="144" cy="60" r="10.5" fill="#6B727A"/><circle cx="144" cy="60" r="9" fill="#AEB5BC"/><circle cx="144" cy="60" r="5" fill="#0D0E10"/><circle cx="183" cy="60" r="10.5" fill="#6B727A"/><circle cx="183" cy="60" r="9" fill="#AEB5BC"/><circle cx="183" cy="60" r="5" fill="#0D0E10"/><circle cx="222" cy="60" r="10.5" fill="#6B727A"/><circle cx="222" cy="60" r="9" fill="#AEB5BC"/><circle cx="222" cy="60" r="5" fill="#0D0E10"/><circle cx="261" cy="60" r="10.5" fill="#6B727A"/><circle cx="261" cy="60" r="9" fill="#AEB5BC"/><circle cx="261" cy="60" r="5" fill="#0D0E10"/><circle cx="300" cy="60" r="10.5" fill="#6B727A"/><circle cx="300" cy="60" r="9" fill="#AEB5BC"/><circle cx="300" cy="60" r="5" fill="#0D0E10"/><circle cx="339" cy="60" r="10.5" fill="#6B727A"/><circle cx="339" cy="60" r="9" fill="#AEB5BC"/><circle cx="339" cy="60" r="5" fill="#0D0E10"/><circle cx="378" cy="60" r="10.5" fill="#6B727A"/><circle cx="378" cy="60" r="9" fill="#AEB5BC"/><circle cx="378" cy="60" r="5" fill="#0D0E10"/><circle cx="417" cy="60" r="10.5" fill="#6B727A"/><circle cx="417" cy="60" r="9" fill="#AEB5BC"/><circle cx="417" cy="60" r="5" fill="#0D0E10"/><circle cx="456" cy="60" r="10.5" fill="#6B727A"/><circle cx="456" cy="60" r="9" fill="#AEB5BC"/><circle cx="456" cy="60" r="5" fill="#0D0E10"/><circle cx="495" cy="60" r="10.5" fill="#6B727A"/><circle cx="495" cy="60" r="9" fill="#AEB5BC"/><circle cx="495" cy="60" r="5" fill="#0D0E10"/><circle cx="534" cy="60" r="10.5" fill="#6B727A"/><circle cx="534" cy="60" r="9" fill="#AEB5BC"/><circle cx="534" cy="60" r="5" fill="#0D0E10"/></svg><svg class="art" id="cable" aria-hidden="true"></svg><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="vuface" cx=".5" cy="1" r="1"><stop stop-color="#FFE3A3"/><stop offset="1" stop-color="#EDB65A"/></radialGradient><linearGradient id="vuglass" x2=".4" y2="1"><stop stop-color="#fff" stop-opacity=".35"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient></defs></svg><div class="art vus" aria-hidden="true"><svg class="vu" viewBox="0 0 160 100" font-family="Outfit,sans-serif"><rect width="160" height="100" rx="7" fill="#141618"/><rect x="6" y="6" width="148" height="80" rx="3" fill="url(#vuface)"/><path d="M41.2 48.9A58 58 0 0 1 99.8 37.5" fill="none" stroke="#2A2520" stroke-width="1.3"/><path d="M99.8 37.5A58 58 0 0 1 118.8 48.9" fill="none" stroke="#B3261E" stroke-width="3.5"/><path d="M39.9 47.4L35.2 42.2" stroke="#2A2520" stroke-width="1.6"/><text x="30.5" y="39.5" fill="#2A2520" font-size="7.5" font-weight="600" text-anchor="middle">20</text><path d="M55.6 37.2L52.7 30.8" stroke="#2A2520" stroke-width="1.6"/><text x="49.9" y="26.9" fill="#2A2520" font-size="7.5" font-weight="600" text-anchor="middle">10</text><path d="M73.7 32.3L73.0 25.4" stroke="#2A2520" stroke-width="1.6"/><text x="72.3" y="20.9" fill="#2A2520" font-size="7.5" font-weight="600" text-anchor="middle">5</text><path d="M86.3 32.3L87.0 25.4" stroke="#2A2520" stroke-width="1.6"/><text x="87.7" y="20.9" fill="#2A2520" font-size="7.5" font-weight="600" text-anchor="middle">3</text><path d="M100.5 35.6L102.9 29.0" stroke="#B3261E" stroke-width="1.6"/><text x="105.3" y="25.0" fill="#B3261E" font-size="7.5" font-weight="600" text-anchor="middle">0</text><path d="M116.9 44.7L121.2 39.2" stroke="#B3261E" stroke-width="1.6"/><text x="125.6" y="36.2" fill="#B3261E" font-size="7.5" font-weight="600" text-anchor="middle">3</text><text x="132" y="79" font-size="11" font-weight="600" fill="#2A2520" text-anchor="middle">VU</text><g class="needle"><path d="M80 92V26" stroke="#15110D" stroke-width="1.5"/></g><path d="M58 86a22 22 0 0 1 44 0v8H58z" fill="#141618"/><rect x="6" y="6" width="148" height="80" rx="3" fill="url(#vuglass)"/></svg><svg class="vu" viewBox="0 0 160 100" font-family="Outfit,sans-serif"><rect width="160" height="100" rx="7" fill="#141618"/><rect x="6" y="6" width="148" height="80" rx="3" fill="url(#vuface)"/><path d="M41.2 48.9A58 58 0 0 1 99.8 37.5" fill="none" stroke="#2A2520" stroke-width="1.3"/><path d="M99.8 37.5A58 58 0 0 1 118.8 48.9" fill="none" stroke="#B3261E" stroke-width="3.5"/><path d="M39.9 47.4L35.2 42.2" stroke="#2A2520" stroke-width="1.6"/><text x="30.5" y="39.5" fill="#2A2520" font-size="7.5" font-weight="600" text-anchor="middle">20</text><path d="M55.6 37.2L52.7 30.8" stroke="#2A2520" stroke-width="1.6"/><text x="49.9" y="26.9" fill="#2A2520" font-size="7.5" font-weight="600" text-anchor="middle">10</text><path d="M73.7 32.3L73.0 25.4" stroke="#2A2520" stroke-width="1.6"/><text x="72.3" y="20.9" fill="#2A2520" font-size="7.5" font-weight="600" text-anchor="middle">5</text><path d="M86.3 32.3L87.0 25.4" stroke="#2A2520" stroke-width="1.6"/><text x="87.7" y="20.9" fill="#2A2520" font-size="7.5" font-weight="600" text-anchor="middle">3</text><path d="M100.5 35.6L102.9 29.0" stroke="#B3261E" stroke-width="1.6"/><text x="105.3" y="25.0" fill="#B3261E" font-size="7.5" font-weight="600" text-anchor="middle">0</text><path d="M116.9 44.7L121.2 39.2" stroke="#B3261E" stroke-width="1.6"/><text x="125.6" y="36.2" fill="#B3261E" font-size="7.5" font-weight="600" text-anchor="middle">3</text><text x="132" y="79" font-size="11" font-weight="600" fill="#2A2520" text-anchor="middle">VU</text><g class="needle"><path d="M80 92V26" stroke="#15110D" stroke-width="1.5"/></g><path d="M58 86a22 22 0 0 1 44 0v8H58z" fill="#141618"/><rect x="6" y="6" width="148" height="80" rx="3" fill="url(#vuglass)"/></svg></div>
+<header>
+  <h1><span>Mr. Comiskey's Music Ed Web Apps</span></h1>
+  <p class="school">Lane Tech High School, Chicago, IL</p>
+  <p class="tagline">Tools for building creative, technical, &amp; musical skills.</p>
+</header>
+
+<nav class="filters" aria-label="Filter by topic">
+  <div class="filter-row" id="topic-filter"></div>
+</nav>
+</div>
+
+<main>
+  <ul class="grid" id="grid"></ul>
+  <p class="empty" id="empty" hidden>Nothing has that topic yet. Choose All to see everything.</p>
+</main>
+
+<footer>
+  Questions or ideas? Email <a href="mailto:mcomiskey@cps.edu">mcomiskey@cps.edu</a>
+</footer>
+
+<script>
+/* =====================================================================
+   YOUR APPS AND LINKS — edit this list to add, remove, or reorder boxes.
+   Boxes appear in the order listed here.
+
+   APP BOXES only need:
+     name:    the app's name, e.g. "MixerLab". The page works out the rest:
+                link       https://mixerlab.mrcomiskey.com
+                screenshot media/MixerLab.jpg
+                demo clip  media/MixerLab.mp4
+              (file names must match the name exactly, capitals included)
+     desc:    one or two sentences shown on hover/tap
+     topics:  any of "Mixing", "Music Production", "Live Sound",
+              "Sound Recording", "Music Listening"
+
+   LINK BOXES (Google Slides, etc.) use type: "link" and spell things out:
+     type: "link", title, url, desc, topics,
+     source: small corner label, e.g. "Google Slides"
+     image / video: optional, e.g. "media/SongForm.jpg"
+
+   Optional on any box:
+     color:   shown if there's no screenshot
+     focus:   which part of the picture to keep when it's cropped to fit,
+              e.g. "top", "center", "left top" (default "left top")
+   ===================================================================== */
+const ITEMS = [
+  {
+    name: "WaveLab",
+    desc: "Explore waveforms, sound, phase, and harmonics side-by-side with The Pudding's Waveforms site.",
+    topics: ["Mixing", "Music Production", "Sound Recording"],
+    color: "#3FA7C9"
+  },
+  {
+    name: "SynthLab",
+    desc: "Learn subtractive synthesis and put it to use!",
+    topics: ["Music Production"],
+    color: "#2FB59B"
+  },
+  {
+    name: "MixerLab",
+    desc: "A virtual mixing console & ear training app.",
+    topics: ["Mixing", "Live Sound", "Sound Recording"],
+    color: "#E2574C"
+  },
+  {
+    name: "AudioPlot",
+    desc: "Design studio and stage plots & explore signal flow with microphones, instruments, & other audio equipment.",
+    topics: ["Live Sound", "Sound Recording"],
+    color: "#4A90D9"
+  },
+  {
+    name: "PianoLab",
+    desc: "Learn piano with a MIDI keyboard: lessons, challenges, play-along practice, and auto-graded assignments.",
+    topics: ["Music Production"],
+    color: "#8A5A2B"
+  },
+  {
+    name: "3DMixLab",
+    desc: "(Still In Development) Learn how to listen to mixes with this diagramming tool, which includes challenges and examples of mixes.",
+    topics: ["Mixing", "Music Listening"],
+    color: "#8E5BE8"
+  },
+  {
+    name: "AudioQuest",
+    desc: "Choose-your-own-Adventure mixing & recording challenges.",
+    topics: ["Mixing", "Sound Recording"],
+    color: "#F0B92B"
+  },
+  {
+    name: "BreakItDown",
+    desc: "Map a song's form. Determine verses, choruses, etc. and track how the instrumentation and other musical elements change over time.",
+    topics: ["Music Listening"],
+    color: "#5A63E0"
+  },
+  
+  {
+    name: "Project Launcher",
+    url: "https://launcher.mrcomiskey.com",
+    image: "media/Launcher.jpg",
+    video: "media/Launcher.mp4",
+    logo: "media/Launcher-logo.png",
+    desc: "Open a project's Google Doc in a floating window that also helps with Logic Pro, Mixing, Chords & Notes, Drum Patterns, & more.",
+    topics: ["Music Production"],
+    color: "#2E5E4A"
+  },
+  {
+    type: "link",
+    title: "A.M.P. Curriculum",
+    url: "https://docs.google.com/presentation/d/1qJR2vEPAK1g6CzM3S-IJ61ZR8hwjvzUZeJmgpsSd5eA/preview?slide=id.p",
+    desc: "(Outdated) Curriculum Slide Deck for Advanced Music Production",
+    topics: ["Music Production"],
+    source: "Google Slides",
+    image: "media/AMPCurriculum.jpg",
+    color: "#E8B730"
+  }
+];
+
+// Fill in links and file names for app boxes from their name
+ITEMS.forEach(it => {
+  if (it.type === "link") return;
+  it.type = "app";
+  it.title = it.title || it.name;
+  it.url = it.url || "https://" + it.name.toLowerCase() + ".mrcomiskey.com";
+  if (it.image === undefined) it.image = "media/" + it.name + ".jpg";
+  if (it.video === undefined) it.video = "media/" + it.name + ".mp4";
+  if (it.logo === undefined) it.logo = "media/" + it.name + "-logo.png";
+});
+
+// Filter buttons appear in this order (any other topic you use is added at the end)
+const TOPIC_ORDER = ["Mixing", "Music Production", "Live Sound", "Sound Recording", "Music Listening"];
+
+const TILTS = [-1.6, 1.1, -0.8, 1.6, -1.2, 0.7];
+
+/* ---------- nothing below needs editing ---------- */
+const grid = document.getElementById("grid");
+const empty = document.getElementById("empty");
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const tiles = [];
+let activeTile = null;
+let lastPointer = "";
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text) n.textContent = text;
+  return n;
+}
+
+// If a picture is only a little off the box's shape, stretch it to fit rather than crop it.
+// Pictures further off than STRETCH_LIMIT (25%) are still cropped (see "focus").
+const STRETCH_LIMIT = 1.25;
+const allMedia = [];
+function fitMedia(media) {
+  if (!media._ratio || !media.clientHeight) return;
+  const box = media.clientWidth / media.clientHeight;
+  const off = Math.max(media._ratio / box, box / media._ratio);
+  media.classList.toggle("stretch", off <= STRETCH_LIMIT);
+}
+addEventListener("resize", () => allMedia.forEach(fitMedia));
+
+ITEMS.forEach((item, i) => {
+  const isLink = item.type === "link";
+  const tile = el("li", "tile");
+  tile.style.setProperty("--c", item.color || "#7A8591");
+  tile.style.setProperty("--tilt", TILTS[i % TILTS.length] + "deg");
+  if (item.focus) tile.style.setProperty("--focus", item.focus);
+  tile._item = item;
+
+  const link = el("a", "tile-link");
+  link.href = item.url;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.setAttribute("aria-label", item.title + " (opens in a new tab)");
+  link.setAttribute("aria-describedby", "desc-" + i);
+
+  const media = el("div", "media");
+  allMedia.push(media);
+  media.append(el("div", "placeholder"));
+  if (item.image) {
+    const img = new Image();
+    img.alt = "";
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.onerror = () => img.remove();
+    img.onload = () => { media._ratio = img.naturalWidth / img.naturalHeight; fitMedia(media); };
+    img.src = item.image;
+    media.append(img);
+  }
+  if (item.video) {
+    const v = document.createElement("video");
+    v.muted = true; v.loop = true; v.playsInline = true;
+    v.preload = "none";
+    v.dataset.src = item.video;
+    v.setAttribute("aria-hidden", "true");
+    media.append(v);
+  }
+  link.append(media);
+  if (item.logo) {   // optional: skipped silently if the file isn't there
+    const wrap = el("div", "logo");
+    const lg = new Image();
+    lg.alt = "";
+    lg.loading = "lazy";
+    lg.decoding = "async";
+    lg.onerror = () => wrap.remove();
+    lg.src = item.logo;
+    const badge = el("span", "badge");
+    badge.append(lg);
+    wrap.append(badge);
+    link.append(wrap);
+  }
+  link.append(el("span", "tape", item.title));
+  if (isLink && item.source) link.append(el("span", "source", item.source));
+
+  const info = el("div", "info");
+  const p = el("p", "", item.desc);
+  p.id = "desc-" + i;
+  const launch = el("a", "launch", isLink ? "Open" : "Launch");
+  launch.href = item.url;
+  launch.target = "_blank";
+  launch.rel = "noopener";
+  info.append(p, launch);
+
+  tile.append(link, info);
+  grid.append(tile);
+  tiles.push(tile);
+
+  // Mouse: hover previews, click launches
+  tile.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") activate(tile, false); });
+  tile.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") deactivate(tile); });
+
+  // Touch: first tap previews and shows the Launch button; keyboard Enter launches
+  link.addEventListener("click", e => {
+    const touch = lastPointer === "touch" || lastPointer === "pen";
+    lastPointer = "";
+    if (!touch) return;
+    e.preventDefault();
+    if (!tile.classList.contains("by-touch")) activate(tile, true);
+  });
+
+  // Keyboard: tabbing onto a box previews it
+  tile.addEventListener("focusin", () => { if (activeTile !== tile) activate(tile, false); });
+  tile.addEventListener("focusout", e => { if (!tile.contains(e.relatedTarget)) deactivate(tile); });
+});
+
+grid.addEventListener("pointerdown", e => { lastPointer = e.pointerType; });
+document.addEventListener("pointerdown", e => {
+  if (activeTile && !activeTile.contains(e.target)) deactivate(activeTile);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && activeTile) deactivate(activeTile); });
+
+function activate(tile, byTouch) {
+  if (activeTile && activeTile !== tile) deactivate(activeTile);
+  activeTile = tile;
+  tile.classList.add("active");
+  tile.classList.toggle("by-touch", byTouch);
+  const v = tile.querySelector("video");
+  if (v && !reduceMotion.matches) {
+    if (!v.getAttribute("src")) v.src = v.dataset.src;   // load the clip only when needed
+    tile.classList.add("loading");
+    v.play().then(() => {
+      tile.classList.remove("loading");
+      if (tile.classList.contains("active")) tile.classList.add("playing");
+    }).catch(() => tile.classList.remove("loading"));
+  }
+}
+
+function deactivate(tile) {
+  tile.classList.remove("active", "by-touch", "playing", "loading");
+  const v = tile.querySelector("video");
+  if (v) { v.pause(); try { v.currentTime = 0; } catch (err) {} }
+  if (activeTile === tile) activeTile = null;
+}
+
+/* Filters */
+const state = { topic: "All" };
+const allTopics = [...new Set(ITEMS.flatMap(it => it.topics || []).filter(Boolean))];
+const usedTopics = [...TOPIC_ORDER.filter(t => allTopics.includes(t)),
+                    ...allTopics.filter(t => !TOPIC_ORDER.includes(t))];
+
+function buildRow(rowId, key, values) {
+  const row = document.getElementById(rowId);
+  const buttons = ["All", ...values].map(v => {
+    const b = el("button", "chip", v);
+    b.type = "button";
+    b.setAttribute("aria-pressed", v === "All");
+    b.addEventListener("click", () => {
+      state[key] = v;
+      buttons.forEach(x => x.setAttribute("aria-pressed", x === b));
+      applyFilters();
+    });
+    row.append(b);
+    return b;
+  });
+}
+
+function applyFilters() {
+  let shown = 0;
+  tiles.forEach(t => {
+    const it = t._item;
+    const ok = state.topic === "All" || (it.topics || []).includes(state.topic);
+    t.hidden = !ok;
+    if (ok) shown++;
+  });
+  empty.hidden = shown > 0;
+  layoutRows();
+}
+
+// On the 4-across layout, stretch the last row's boxes so the row is full.
+function layoutRows() {
+  const four = getComputedStyle(grid).gridTemplateColumns.split(" ").length === 4;
+  tiles.forEach(t => t.classList.remove("wide", "wider"));
+  grid.classList.toggle("fill", four);
+  if (!four) return;
+  const vis = tiles.filter(t => !t.hidden), rest = vis.length % 4;
+  if (rest === 2) vis.slice(-2).forEach(t => t.classList.add("wide"));
+  else if (rest === 3) vis[vis.length - 1].classList.add("wide");
+}
+addEventListener("resize", layoutRows);
+
+buildRow("topic-filter", "topic", usedTopics);
+layoutRows();
+
+/* Fit the title on one line at any screen width */
+const title = document.querySelector("h1");
+const TITLE_MAX = 80; // px, same as 5rem
+function fitTitle() {
+  title.style.fontSize = TITLE_MAX + "px";
+  const room = title.clientWidth, need = title.scrollWidth;
+  if (need > room) title.style.fontSize = Math.floor(TITLE_MAX * room / need * 0.98) + "px";
+}
+fitTitle();
+addEventListener("resize", fitTitle);
+if (document.fonts) document.fonts.ready.then(fitTitle);
+</script>
+
+<div class="pick" role="group" aria-label="Header idea"></div>
+<script>
+(() => {
+  const root = document.documentElement, deck = document.querySelector(".deck"), still = matchMedia("(prefers-reduced-motion: reduce)");
+  const names = ["Now", "1", "2", "3", "4"], pick = document.querySelector(".pick");
+  let energy = 0, raf = 0, last = 0, t = 0;
+  const cv = document.getElementById("leds"), g = cv.getContext("2d"), vus = [...document.querySelectorAll(".vu")];
+  const lv = [];
+  function set(n) {
+    root.dataset.head = n;
+    pick.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(i) === n));
+    try { history.replaceState(null, "", "?head=" + n); } catch (e) {}
+    fitTitle(); sizeLeds(); cable(); kick();
+  }
+  names.forEach((n, i) => { const b = document.createElement("button"); b.textContent = n; b.onclick = () => set(String(i)); pick.append(b); });
+
+  /* meters jump when an app is previewed or a topic is picked, then settle */
+  function kick() { energy = 1; if (still.matches) { draw(0); return; } if (!raf) { last = 0; raf = requestAnimationFrame(loop); } }
+  function loop(now) {
+    if (now - last > 40) { last = now; t += .04; energy *= .978; draw(energy); }
+    raf = energy > .02 ? requestAnimationFrame(loop) : 0;
+  }
+  function sizeLeds() { const d = Math.min(devicePixelRatio || 1, 2); cv.width = deck.clientWidth * d; cv.height = deck.clientHeight * d; g.setTransform(d, 0, 0, d, 0, 0); }
+  const wob = (i, k) => .5 + .5 * Math.sin(t * (3 + i % 5) + i * 1.7) * Math.sin(t * 2.3 + i * .6 + k);
+  function draw(e) {
+    const h = root.dataset.head;
+    if (h === "3") {
+      const W = deck.clientWidth, H = deck.clientHeight, phone = W < 760, cw = phone ? 13 : 20, rh = phone ? 6 : 8, n = Math.ceil(W / cw), rows = Math.floor(H / rh);
+      g.clearRect(0, 0, W, H);
+      for (let i = 0; i < n; i++) {
+        const x = i / n, shape = phone ? .1 + .13 * x : .1 + .72 * Math.pow(x, 1.7);
+        const goal = shape * (.62 + .22 * Math.sin(i * 1.3) + .16 * Math.sin(i * .47)) + e * wob(i, 0) * (phone ? .12 : .1 + .25 * x);
+        lv[i] = e ? Math.max(goal, (lv[i] || 0) - .035) : goal;
+        const on = Math.round(lv[i] * rows);
+        for (let r = 0; r < rows; r++) {
+          const f = r / rows, lit = r < on;
+          g.fillStyle = lit ? (f > .62 ? "#93423B" : f > .42 ? "#946A2C" : "#3B7350") : "#22262B";
+          g.fillRect(i * cw + 2, H - (r + 1) * rh, cw - 4, rh - 2.5);
+        }
+      }
+    }
+    if (h === "4") vus.forEach((v, k) => v.style.setProperty("--r", (-30 + 22 * (k ? .75 : 1) * Math.min(1, e * 1.2) + e * 34 * wob(k * 3 + 1, k)).toFixed(1) + "deg"));
+  }
+  /* patch cable runs from the bay to whichever topic is selected */
+  function cable() {
+    const svg = document.getElementById("cable"); svg.innerHTML = ""; if (root.dataset.head !== "2" || innerWidth <= 760) return;   // phones: the plug alone shows the choice
+    const o = deck.getBoundingClientRect(), chip = document.querySelector('.chip[aria-pressed="true"]').getBoundingClientRect(), bay = document.getElementById("bay").getBoundingClientRect();
+    const B = (c, r) => [bay.left - o.left + 27 + c * 39, bay.top - o.top + 25 + r * 35];
+    const end = [chip.left - o.left + 14, chip.top - o.top + chip.height / 2];
+    const from = bay.width ? B(1, 1) : [o.width - 34, o.height - 34];
+    const jack = bay.width ? "" : `<circle cx="${from[0]}" cy="${from[1]}" r="11" fill="#6B727A"/><circle cx="${from[0]}" cy="${from[1]}" r="9" fill="#AEB5BC"/>`;
+    const line = (a, b, sag, c, hi) => {
+      const y = Math.max(a[1], b[1]) + sag, d = `M${a[0]} ${a[1]}C${a[0]} ${y} ${b[0]} ${y} ${b[0]} ${b[1]}`;
+      const plug = p => `<circle cx="${p[0]}" cy="${p[1]}" r="8" fill="#17191C"/><circle cx="${p[0]}" cy="${p[1]}" r="5.5" fill="${c}"/>`;
+      return `<path d="${d}" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="7" stroke-linecap="round" transform="translate(2 5)"/><path d="${d}" fill="none" stroke="${c}" stroke-width="5.5" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${hi}" stroke-opacity=".55" stroke-width="1.4" transform="translate(-1 -1)"/>` + plug(a) + plug(b);
+    };
+    svg.innerHTML = jack + (bay.width ? line(B(4, 0), B(9, 1), 34, "#C8473F", "#FFB9B3") + line(B(7, 0), B(12, 0), 46, "#3E8FB0", "#BFE8F7") : "") + line(from, end, bay.width ? 58 : 44, "#FFB23E", "#FFF0CF");
+  }
+  document.querySelector(".filters").addEventListener("click", () => { cable(); kick(); });
+  new MutationObserver(m => { if (m.some(x => x.target.classList.contains("active") && !(x.oldValue || "").includes("active"))) kick(); })
+    .observe(document.getElementById("grid"), { subtree: true, attributes: true, attributeFilter: ["class"], attributeOldValue: true });
+  addEventListener("resize", () => { sizeLeds(); cable(); draw(energy); });
+  document.fonts && document.fonts.ready.then(() => { sizeLeds(); cable(); draw(energy); });
+  set((location.search.match(/head=([0-4])/) || [0, "1"])[1]);
+})();
+</script>
+</body>
+</html>
